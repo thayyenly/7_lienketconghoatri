@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mô phỏng Liên kết Cộng hóa trị - KHTN 7</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f0f4f8; margin: 0; padding: 20px; color: #2c3e50; display: flex; flex-direction: column; align-items: center; }
+        h1 { text-align: center; color: #2980b9; margin-bottom: 5px; }
+        .subtitle { text-align: center; color: #7f8c8d; margin-bottom: 20px; font-style: italic; }
+        .container { display: flex; flex-direction: column; max-width: 900px; width: 100%; background: #fff; padding: 20px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+        canvas { background-color: #1e272e; border-radius: 8px; width: 100%; max-width: 860px; height: 450px; display: block; margin-bottom: 15px; border: 2px solid #bdc3c7; }
+        .controls { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-bottom: 15px; }
+        select, button { padding: 10px 15px; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; transition: 0.2s; font-size: 14px; color: white; outline: none; }
+        select { background-color: #34495e; cursor: pointer; }
+        .btn-step { background-color: #3498db; } .btn-step:hover { background-color: #2980b9; }
+        .btn-play { background-color: #2ecc71; } .btn-play:hover { background-color: #27ae60; }
+        .btn-reset { background-color: #e74c3c; } .btn-reset:hover { background-color: #c0392b; }
+        .btn-toggle { background-color: #f39c12; } .btn-toggle:hover { background-color: #e67e22; }
+        .description { background: #ecf0f1; padding: 15px; border-radius: 8px; border-left: 4px solid #3498db; font-size: 15px; min-height: 60px; display: flex; align-items: center; line-height: 1.5; }
+        button:disabled { background-color: #95a5a6; cursor: not-allowed; }
+    </style>
+</head>
+<body>
+
+    <h1>Sự hình thành Liên kết Cộng hóa trị</h1>
+    <div class="subtitle">Mô hình phân tử Hydrogen (H₂) và Carbon dioxide (CO₂)</div>
+
+    <div class="container">
+        <canvas id="simCanvas" width="860" height="450"></canvas>
+        
+        <div class="controls">
+            <select id="molSelect" onchange="changeMolecule()">
+                <option value="H2">Phân tử Hydrogen (H₂)</option>
+                <option value="CO2">Phân tử Carbon dioxide (CO₂)</option>
+            </select>
+            <button class="btn-step" id="btnNext" onclick="nextStep()">Bước tiếp theo ⏩</button>
+            <button class="btn-play" id="btnPlay" onclick="toggleAutoPlay()">Chạy tự động (Play)</button>
+            <button class="btn-reset" onclick="resetSim()">Làm lại (Reset) 🔄</button>
+            <button class="btn-toggle" onclick="toggleInfo()">Bật/Tắt chú thích 👁️</button>
+        </div>
+
+        <div class="description" id="stepDescription">
+            Đang tải dữ liệu...
+        </div>
+    </div>
+
+<script>
+    const canvas = document.getElementById('simCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // Trạng thái mô phỏng
+    let currentMol = 'H2';
+    let step = 0; // 0: Tách rời, 1: Tiến lại gần, 2: Góp chung e, 3: Hoàn thành liên kết
+    let progress = 0; // Từ 0 đến 1 cho animation
+    let autoPlay = false;
+    let showInfo = true;
+    let time = 0;
+
+    // Dữ liệu kịch bản văn bản
+    const texts = {
+        'H2': [
+            "<strong>Bước 1:</strong> Hai nguyên tử Hydrogen (H) nằm cách xa nhau. Mỗi nguyên tử có 1 electron ở lớp ngoài cùng, chưa đạt cấu hình bền vững.",
+            "<strong>Bước 2:</strong> Hai nguyên tử tiến lại gần nhau để có thể tương tác.",
+            "<strong>Bước 3: Góp chung electron.</strong> Mỗi nguyên tử H đưa ra 1 electron để dùng chung. Vùng chồng lấn xuất hiện 1 cặp electron.",
+            "<strong>Bước 4: Hình thành liên kết đơn.</strong> Cặp electron dùng chung tạo thành 1 liên kết cộng hóa trị đơn. Cả hai nguyên tử giờ đây đều có 2e (giống khí hiếm Helium)."
+        ],
+        'CO2': [
+            "<strong>Bước 1:</strong> Nguyên tử Carbon (C) có 4 electron ngoài cùng. Hai nguyên tử Oxygen (O) mỗi nguyên tử có 6 electron ngoài cùng.",
+            "<strong>Bước 2:</strong> Các nguyên tử tiến lại gần nhau.",
+            "<strong>Bước 3: Góp chung electron.</strong> Nguyên tử C góp chung 2 electron với mỗi nguyên tử O. Tại mỗi vùng chồng lấn có 4 electron (2 cặp).",
+            "<strong>Bước 4: Hình thành liên kết đôi.</strong> Hai cặp electron chung tạo thành liên kết đôi (O=C=O). Cả 3 nguyên tử lúc này đều đã đạt 8 electron lớp ngoài cùng bền vững."
+        ]
+    };
+
+    // Hàm vẽ electron
+    function drawElectron(x, y, color) {
+        ctx.beginPath();
+        ctx.arc(x, y, 5, 0, Math.PI * 2);
+        ctx.fillStyle = color;
+        ctx.fill();
+        ctx.shadowBlur = 8;
+        ctx.shadowColor = color;
+        ctx.shadowBlur = 0;
+    }
+
+    function drawAtom(x, y, radius, symbol, color) {
+        // Vòng ngoài
+        ctx.beginPath();
+        ctx.arc(x, y, radius, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Hạt nhân
+        ctx.beginPath();
+        ctx.arc(x, y, 16, 0, Math.PI * 2);
+        ctx.fillStyle = color;
+        ctx.fill();
+        
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 16px Arial';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(symbol, x, y);
+    }
+
+    function animate() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        time += 0.05;
+
+        if (step === 1) {
+            progress += 0.015;
+            if (progress >= 1) { progress = 1; step = 2; updateUI(); if(autoPlay) scheduleNext(); }
+        } else if (step === 2) {
+            progress += 0.015;
+            if (progress >= 1) { progress = 1; step = 3; updateUI(); if(autoPlay) scheduleNext(); }
+        }
+
+        if (currentMol === 'H2') drawH2();
+        else drawCO2();
+
+        requestAnimationFrame(animate);
+    }
+
+    function drawH2() {
+        let r = 70;
+        let startX1 = 250, startX2 = 610;
+        let endX1 = 390, endX2 = 470; // Tâm chồng lấn khi sát nhau
+        
+        // Tính toán vị trí tâm nguyên tử
+        let curX1 = startX1; let curX2 = startX2;
+        if (step >= 1) {
+            let p = step === 1 ? progress : 1;
+            curX1 = startX1 + (endX1 - startX1) * p;
+            curX2 = startX2 + (endX2 - startX2) * p;
+        }
+
+        // Vẽ vùng chồng lấn (highlight) ở bước 2 và 3
+        if (step >= 2) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(curX1, 225, r, 0, Math.PI * 2);
+            ctx.clip();
+            ctx.beginPath();
+            ctx.arc(curX2, 225, r, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(46, 204, 113, 0.2)';
+            ctx.fill();
+            ctx.restore();
+        }
+
+        drawAtom(curX1, 225, r, 'H', '#e67e22');
+        drawAtom(curX2, 225, r, 'H', '#e67e22');
+
+        // Tính vị trí electron
+        let e1x = curX1 + r; let e1y = 225; // H1 bên phải
+        let e2x = curX2 - r; let e2y = 225; // H2 bên trái
+
+        if (step >= 2) {
+            // Electron di chuyển vào vùng chung
+            let p = step === 2 ? progress : 1;
+            let targetX = (curX1 + curX2) / 2;
+            e1x = e1x + (targetX - e1x) * p;
+            e2x = e2x + (targetX - e2x) * p;
+            e1y = 225 - 15 * p; // Tách ra trên dưới
+            e2y = 225 + 15 * p;
+        }
+
+        drawElectron(e1x, e1y, '#00d8d6');
+        drawElectron(e2x, e2y, '#00d8d6');
+
+        // Vẽ chú thích
+        if (showInfo) {
+            ctx.fillStyle = '#bdc3c7'; ctx.font = '14px Arial';
+            if (step === 0) {
+                ctx.fillText("1 e⁻ lớp ngoài", curX1, 320);
+                ctx.fillText("1 e⁻ lớp ngoài", curX2, 320);
+            } else if (step === 3) {
+                ctx.fillStyle = '#2ecc71'; ctx.font = 'bold 16px Arial';
+                ctx.fillText("1 cặp e dùng chung", 430, 130);
+                ctx.fillText("⬇", 430, 150);
+                
+                // Ký hiệu liên kết
+                ctx.fillStyle = '#fff'; ctx.font = 'bold 24px Arial';
+                ctx.fillText("H - H", 430, 360);
+                ctx.font = '14px Arial'; ctx.fillStyle = '#bdc3c7';
+                ctx.fillText("(Liên kết đơn)", 430, 385);
+            }
+        }
+    }
+
+    function drawCO2() {
+        let r = 80;
+        let sO1 = 150, sC = 430, sO2 = 710;
+        let eO1 = 300, eC = 430, eO2 = 560;
+        
+        let cO1 = sO1, cC = sC, cO2 = sO2;
+        if (step >= 1) {
+            let p = step === 1 ? progress : 1;
+            cO1 = sO1 + (eO1 - sO1) * p;
+            cO2 = sO2 + (eO2 - sO2) * p;
+        }
+
+        // Vẽ vùng chồng lấn
+        if (step >= 2) {
+            ctx.fillStyle = 'rgba(52, 152, 219, 0.2)';
+            ctx.save(); ctx.beginPath(); ctx.arc(cO1, 225, r, 0, Math.PI*2); ctx.clip();
+            ctx.beginPath(); ctx.arc(cC, 225, r, 0, Math.PI*2); ctx.fill(); ctx.restore();
+            ctx.save(); ctx.beginPath(); ctx.arc(cO2, 225, r, 0, Math.PI*2); ctx.clip();
+            ctx.beginPath(); ctx.arc(cC, 225, r, 0, Math.PI*2); ctx.fill(); ctx.restore();
+        }
+
+        drawAtom(cO1, 225, r, 'O', '#e74c3c');
+        drawAtom(cC, 225, r, 'C', '#7f8c8d');
+        drawAtom(cO2, 225, r, 'O', '#e74c3c');
+
+        // Quản lý tọa độ Electron
+        let pE = step >= 2 ? (step === 2 ? progress : 1) : 0;
+        let shareLeftX = (cO1 + cC) / 2;
+        let shareRightX = (cC + cO2) / 2;
+
+        // O bên trái (6e)
+        let o1e = [
+            {x: cO1-r*0.7, y: 225-r*0.7}, {x: cO1-r*0.7, y: 225+r*0.7}, // Không chung
+            {x: cO1-r, y: 225}, {x: cO1-r*0.3, y: 225+r*0.9},             // Không chung
+            {sx: cO1+r, sy: 210, ex: shareLeftX-8, ey: 210},              // Sẽ chung
+            {sx: cO1+r, sy: 240, ex: shareLeftX-8, ey: 240}               // Sẽ chung
+        ];
+        // O bên phải (6e)
+        let o2e = [
+            {x: cO2+r*0.7, y: 225-r*0.7}, {x: cO2+r*0.7, y: 225+r*0.7},
+            {x: cO2+r, y: 225}, {x: cO2+r*0.3, y: 225+r*0.9},
+            {sx: cO2-r, sy: 210, ex: shareRightX+8, ey: 210},
+            {sx: cO2-r, sy: 240, ex: shareRightX+8, ey: 240}
+        ];
+        // C ở giữa (4e)
+        let ce = [
+            {sx: cC-r*0.5, sy: 200, ex: shareLeftX+8, ey: 210},
+            {sx: cC-r*0.5, sy: 250, ex: shareLeftX+8, ey: 240},
+            {sx: cC+r*0.5, sy: 200, ex: shareRightX-8, ey: 210},
+            {sx: cC+r*0.5, sy: 250, ex: shareRightX-8, ey: 240}
+        ];
+
+        // Vẽ e không chung của O
+        for(let i=0; i<4; i++) { drawElectron(o1e[i].x, o1e[i].y, '#f1c40f'); drawElectron(o2e[i].x, o2e[i].y, '#f1c40f'); }
+        // Vẽ e dùng chung
+        for(let i=4; i<6; i++) {
+            drawElectron(o1e[i].sx + (o1e[i].ex - o1e[i].sx)*pE, o1e[i].sy + (o1e[i].ey - o1e[i].sy)*pE, '#f1c40f');
+            drawElectron(o2e[i].sx + (o2e[i].ex - o2e[i].sx)*pE, o2e[i].sy + (o2e[i].ey - o2e[i].sy)*pE, '#f1c40f');
+        }
+        for(let i=0; i<4; i++) {
+            drawElectron(ce[i].sx + (ce[i].ex - ce[i].sx)*pE, ce[i].sy + (ce[i].ey - ce[i].sy)*pE, '#9b59b6');
+        }
+
+        // Chú thích
+        if (showInfo) {
+            ctx.fillStyle = '#bdc3c7'; ctx.font = '14px Arial';
+            if (step === 0) {
+                ctx.fillText("6 e⁻", cO1, 330); ctx.fillText("4 e⁻", cC, 330); ctx.fillText("6 e⁻", cO2, 330);
+            } else if (step === 3) {
+                ctx.fillStyle = '#3498db'; ctx.font = 'bold 14px Arial';
+                ctx.fillText("2 cặp e chung", shareLeftX, 130); ctx.fillText("2 cặp e chung", shareRightX, 130);
+                
+                ctx.fillStyle = '#fff'; ctx.font = 'bold 24px Arial';
+                ctx.fillText("O = C = O", 430, 370);
+                ctx.font = '14px Arial'; ctx.fillStyle = '#bdc3c7';
+                ctx.fillText("(Liên kết đôi)", 430, 395);
+            }
+        }
+    }
+
+    // Controls Logic
+    function nextStep() {
+        if (step < 3) {
+            if (step === 0 || step === 2) { progress = 0; step++; }
+            updateUI();
+        }
+    }
+
+    function scheduleNext() {
+        if (autoPlay && step < 3) { setTimeout(() => { if(autoPlay) nextStep(); }, 2000); }
+    }
+
+    function toggleAutoPlay() {
+        autoPlay = !autoPlay;
+        let btn = document.getElementById('btnPlay');
+        btn.innerText = autoPlay ? "Tạm dừng (Pause) ⏸️" : "Chạy tự động (Play) ▶️";
+        btn.style.backgroundColor = autoPlay ? "#f39c12" : "#2ecc71";
+        if (autoPlay && (step === 0 || step === 3)) { if(step === 3) resetSim(); else nextStep(); }
+    }
+
+    function resetSim() {
+        step = 0; progress = 0; autoPlay = false;
+        document.getElementById('btnPlay').innerText = "Chạy tự động (Play) ▶️";
+        document.getElementById('btnPlay').style.backgroundColor = "#2ecc71";
+        updateUI();
+    }
+
+    function toggleInfo() { showInfo = !showInfo; }
+
+    function changeMolecule() {
+        currentMol = document.getElementById('molSelect').value;
+        resetSim();
+    }
+
+    function updateUI() {
+        document.getElementById('stepDescription').innerHTML = texts[currentMol][step];
+        document.getElementById('btnNext').disabled = (step === 3 || step === 1 || step === 2 && progress < 1);
+    }
+
+    // Start
+    updateUI();
+    animate();
+</script>
+
+</body>
+</html>
